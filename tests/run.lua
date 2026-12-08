@@ -174,3 +174,5 @@ dofile('tests/minification.lua')
 dofile('tests/mangle.lua')
 
 dofile('tests/telemetry.lua')
+
+dofile('tests/dynamic.lua')

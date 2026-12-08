@@ -25,6 +25,8 @@ A stage record includes its status and logical module identity, plus the measure
 
 Contracts also record inventory bytes, analyzed dependency-closure bytes/count, and output bytes. The analyzed closure is measured before facade selection, after any target specialization; it excludes unrelated inventory files. The legacy `reachable_input_bytes` field measures original text of retained modules and is not the full pre-selection closure.
 
+Reports also list the roots (entry and keep rules), every dynamic loading site with its line and coverage, accepted introspection, optional dependencies and their status, each retained module's original `source_bytes`, and `removed_stats` with the bytes of each removed module. `quaver-report.txt` (Ballad, or the CLI with `report=true`) prints these as sections: sizes, roots, dynamic loading, introspection, optional dependencies, then one `keep` or `drop` line per module with its reason and bytes before and after.
+
 These deterministic facts are included in `quaver-contract.lua`, including each regional contract. No clock values are included. Repeated bundle emission replaces the deterministic bundle-stage record rather than appending duplicate records.
 
 ## Run trace

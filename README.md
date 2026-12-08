@@ -94,7 +94,9 @@ root versus narrow imports, compaction, helper mangling, and current Strict bloc
 
 Conservative mode is the default: it preserves every supplied module byte-for-byte. Strict mode requires literal dependency edges, verifies stable exports and initializer effects, and checks that actual facade consumers use only the selected exports. `pure=true` cannot substitute for a proof. Unproven contracts produce structured diagnostics with locations and repair suggestions.
 
-Dynamic behavior can be declared through runtime boundaries. Boundaries preserve their shared inventory rather than weakening the verifier. [Regional composition](docs/REGIONS.md) can optimize separately owned static artifacts beside a dynamic host. Ordinary module files are the default output; a strict private-loader bundle requires `format='bundle'`. Minification supports `none`, `safe`, `compact`, and `mangle`; `true` still means `safe`. Safe preserves line counts; compact removes unnecessary line breaks. Mangle also shortens lexically resolved locals while preserving globals, public fields, and literal bytes. Known reflective access is diagnosed. Standalone compact minification remains independent.
+`mode='closure'` removes unreachable modules and minifies without export proofs, for applications that load modules through literal requires, `pcall(require, "x")`, and declared keep rules. Quaver reports every dynamic `require` with its file and line and fails until a keep rule covers it; see [dynamic loading](docs/DYNAMIC_LOADING.md). With `maps=true`, builds write a line map, and `quaver map` or the dependency-free `quaver.linemap` module rewrites tracebacks to original files and lines; see [line maps](docs/LINE_MAPS.md).
+
+Dynamic behavior can also be declared through runtime boundaries. Boundaries preserve their shared inventory rather than weakening the verifier. [Regional composition](docs/REGIONS.md) can optimize separately owned static artifacts beside a dynamic host. Ordinary module files are the default output; a strict private-loader bundle requires `format='bundle'`. Minification supports `none`, `safe`, `compact`, and `mangle`; `true` still means `safe`. Safe preserves line counts; compact removes unnecessary line breaks. Mangle also shortens lexically resolved locals while preserving globals, public fields, and literal bytes. Known reflective access is diagnosed. Standalone compact minification remains independent.
 
 See [compiler observability](docs/OBSERVABILITY.md) for deterministic stage statistics, decision reasons, optional CPU traces, and saved failure reports.
 
@@ -111,6 +113,7 @@ moon run test
 moon run test --interpreter luajit@2.1
 moon run example
 moon run package
+moon run e2e-modman   # needs ../modman with its Moonstone environment
 ```
 
 The Valua proof tests and example read the adjacent `valua/src` tree. Until a
@@ -132,6 +135,9 @@ only when the repository has a `MOONSTONE_TOKEN` secret configured.
 - `src/quaver/{flavors,ast,specialize}.lua`: Moonstone integration and conservative AST specialization.
 - `src/quaver/bundle.lua`: standalone module registry emitter.
 - `src/quaver/regions.lua`: independent inventories, closed artifacts, and regional reports.
+- `src/quaver/loading.lua`: literal, optional, and dynamic module-loading sites; keep-rule globs.
+- `src/quaver/{provenance,maps}.lua`: line provenance through every pass and line map emission.
+- `src/quaver/linemap.lua`: standalone traceback mapper (no dependencies).
 - `src/quaver/ballad.lua`: Ballad optimization and regional composition adapters.
 - `src/main.lua`: CLI.
 - `tests/run.lua`: execution equivalence, lexical boundaries, conservative rejection, deterministic output, and Quaver self-hosting.

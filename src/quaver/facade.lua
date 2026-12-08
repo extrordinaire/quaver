@@ -30,9 +30,10 @@ function M.select(source, requested)
     elseif peek()==binding then take(binding);record.alias=key()
     else error('facade export '..field..' is not a static require or alias',0) end
     record.source=source:sub(ts[start].start,ts[pos-1].finish)
+    record.first,record.last=ts[start].start,ts[pos-1].finish
     records[field]=record;order[#order+1]=record
   end
-  take('return');take(binding);if peek()==';' then take(';') end
+  local return_token=ts[pos];take('return');take(binding);if peek()==';' then take(';') end
   if peek() then error('unsupported statements after facade return',0) end
   local kept={}
   local function keep(field)
@@ -41,12 +42,15 @@ function M.select(source, requested)
     kept[field]=true;if r.alias then keep(r.alias) end
   end
   for _,field in ipairs(requested) do keep(field) end
-  local out={'local '..binding..'={}'}
+  -- The builder records which source lines each output line came from.
+  local b=require('quaver.provenance').builder(source)
+  b:copy(ts[1].start,ts[1].finish);b:emit(' '..binding..'={}')
   local removed={}
   for _,r in ipairs(order) do
-    if kept[r.field] then out[#out+1]=r.source else removed[#removed+1]=r.field end
+    if kept[r.field] then b:emit('\n');b:copy(r.first,r.last) else removed[#removed+1]=r.field end
   end
-  out[#out+1]='return '..binding
-  return table.concat(out,'\n'), removed
+  b:emit('\n');b:copy(return_token.start,return_token.finish);b:emit(' '..binding)
+  local output,lines=b:finish()
+  return output, removed, lines
 end
 return M
