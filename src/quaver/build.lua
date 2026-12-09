@@ -3,6 +3,7 @@ local minifier=require('quaver.minifier')
 local optimize=require('quaver.optimizer').optimize
 local diagnostic=require('quaver.diagnostic')
 local telemetry=require('quaver.telemetry')
+local provenance=require('quaver.provenance')
 local M={}
 --- Compose conservative passes. AST specialization can prune proven dead
 --- flavor branches; general statement DCE, renaming and arithmetic are absent.
@@ -13,7 +14,7 @@ function M.build(options)
     assert(type(options)=='table','build options must be a table')
     assert(type(options.entry)=='string','entry must be a module name')
     local mode=options.mode or 'conservative'
-    assert(mode=='strict' or mode=='conservative','mode must be conservative or strict')
+    assert(mode=='strict' or mode=='conservative' or mode=='closure','mode must be conservative, strict, or closure')
     return mode,minifier.level(options.minify,'none')
   end)
   local build={};for key,value in pairs(options) do build[key]=value end
@@ -29,15 +30,17 @@ function M.build(options)
     local original=options.modules or {};local transformed={};local reports={}
     local function transform(id,source)
       if source==nil then return nil end
-      local output,report=session:run({stage='specialize',module=id,input_bytes=#source},function(record)
-        local output,report=optimize(source,context,{assume_runtime_globals=options.assume_runtime_globals})
-        record.output_bytes=#output;record.counters=report;return output,report
+      local output,report,lines=session:run({stage='specialize',module=id,input_bytes=#source},function(record)
+        local output,report,lines=optimize(source,context,{assume_runtime_globals=options.assume_runtime_globals})
+        record.output_bytes=#output;record.counters=report;return output,report,lines
       end)
-      reports[id]=report;return output
+      reports[id]=report;build.specialization_lines[id]=lines;return output
     end
     -- Transform lazily after module/file selection; unselected foreign syntax
     -- must never reach the parser. Facade selection still happens in shaker.
     build.modules={}
+    build.specialization_lines={}
+    if options.modules then build.inventory_ids={};for id in pairs(options.modules) do build.inventory_ids[#build.inventory_ids+1]=id end;table.sort(build.inventory_ids) end
     build.load=function(id)
       if transformed[id] then return transformed[id] end
       local source=original[id] or original[id..'.init']
@@ -71,6 +74,12 @@ function M.build(options)
   result.report.before_minify_bytes=result.report.output_bytes
   local total=0
   result.report.module_stats={}
+  -- Line maps: output line -> original source line, per retained module.
+  local maps={}
+  for _,id in ipairs(result.report.retained) do
+    local before=build.specialization_lines and build.specialization_lines[id]
+    maps[id]=provenance.compose(result.line_maps and result.line_maps[id],before)
+  end
   for _,id in ipairs(result.report.retained) do
     local source=result.modules[id];local input_bytes=#source;local renamed=0
     if result.report.minification.applied=='mangle' then
@@ -86,23 +95,34 @@ function M.build(options)
       source=output;renamed=stats.renamed
     end
     if result.report.minification.applied~='none' then
-      source=session:run({stage='minify',module=id,input_bytes=#source},function(record)
-        local ok,output=pcall(minifier.minify,source,{level=minify_level=='mangle' and 'compact' or minify_level},context and context.target)
+      local lines
+      source,lines=session:run({stage='minify',module=id,input_bytes=#source},function(record)
+        local ok,output,_,lines=pcall(minifier.minify_lines,source,{level=minify_level=='mangle' and 'compact' or minify_level},context and context.target)
         if not ok then
           if type(output)=='table' and output.code then output.path=options.paths and options.paths[id] or id..'.lua' end
           error(output,0)
         end
-        record.output_bytes=#output;return output
+        record.output_bytes=#output;return output,lines
       end)
+      maps[id]=provenance.compose(lines,maps[id])
     else
       session:skip({stage='minify',module=id,input_bytes=#source,output_bytes=#source},
         result.report.preserved and 'Correctness mode preserves source bytes' or 'Minification disabled')
     end
     result.modules[id]=source
-    result.report.module_stats[id]={input_bytes=input_bytes,output_bytes=#source,renamed_bindings=renamed}
+    maps[id]=maps[id] or provenance.identity(provenance.count(source))
+    local original=(options.modules and (options.modules[id] or options.modules[id..'.init'])) or (result.sources and result.sources[id])
+    result.report.module_stats[id]={source_bytes=original and #original or input_bytes,input_bytes=input_bytes,output_bytes=#source,renamed_bindings=renamed}
     total=total+#source
   end
   result.report.output_bytes=total
+  result.report.removed_stats={}
+  for _,id in ipairs(result.report.removed)do
+    local source=(options.modules and options.modules[id]) or (result.sources and result.sources[id])
+    if source then result.report.removed_stats[id]={source_bytes=#source} end
+  end
+  result.line_maps=maps
+  result.paths=options.paths
   local parents={}
   for parent,deps in pairs(result.report.dependencies)do for _,id in ipairs(deps)do
     parents[id]=parents[id] or {};parents[id][#parents[id]+1]=parent
@@ -110,10 +130,11 @@ function M.build(options)
   local decisions={}
   for _,id in ipairs(result.report.retained)do
     local incoming=parents[id] or {};table.sort(incoming)
+    local reason=result.report.reasons and result.report.reasons[id]
     decisions[#decisions+1]={module=id,action='retain',parents=incoming,reason=result.report.preserved and 'Preserved source inventory'
-      or id==result.entry and 'Entry module' or 'Literal dependency of retained modules'}
+      or id==result.entry and 'Entry module' or reason or 'Literal dependency of retained modules'}
   end
-  for _,id in ipairs(result.report.removed)do decisions[#decisions+1]={module=id,action='remove',reason='Unreachable from the selected entry and verified exports'}end
+  for _,id in ipairs(result.report.removed)do decisions[#decisions+1]={module=id,action='remove',reason='Unreachable from the selected entry, keep rules, and verified exports'}end
   for _,id in ipairs(result.report.retained)do for _,field in ipairs(result.report.removed_exports[id] or {})do
     decisions[#decisions+1]={module=id,export=field,action='remove_export',reason='Omitted by the explicit profile; initializer closure verified'}
   end end

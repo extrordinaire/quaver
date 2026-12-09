@@ -10,7 +10,8 @@ local function long_end(source, pos)
   if not a then error('unterminated long string/comment at byte ' .. pos, 0) end
   return b
 end
-function M.scan(source)
+--- `comments`, when given, receives {text,start,finish} for each comment.
+function M.scan(source, comments)
   local out, pos, size = {}, 1, #source
   if source:sub(1,2) == '#!' then pos = (source:find('[\r\n]') or size) + 1 end
   while pos <= size do
@@ -20,6 +21,7 @@ function M.scan(source)
     elseif source:sub(pos,pos+1) == '--' then
       local finish = long_end(source, pos+2)
       pos = finish and finish+1 or (source:find('[\r\n]',pos) or size+1)
+      if comments then comments[#comments+1]={text=source:sub(start,pos-1),start=start,finish=pos-1} end
     elseif c == '"' or c == "'" then
       kind = 'string'; pos = pos+1
       while pos <= size and source:sub(pos,pos) ~= c do

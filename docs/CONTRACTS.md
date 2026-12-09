@@ -8,6 +8,10 @@ Strictness increases what Quaver can prove, not what it may assume.
 
 Emit ordinary module files. Conservative builds cannot use the private bundle loader, whose module cache and cycle behavior differ from Lua's loader. Preserve the application's entry invocation, module layout, external dependencies, and runtime search path when deploying those files. Quaver does not package arbitrary non-Lua resources.
 
+## Closure
+
+`mode='closure'` removes modules that are unreachable from the entry and the keep rules, then minifies, without export or initializer proofs. It is for applications whose modules the Strict proof model rejects but whose module loading is literal or declared. Every dynamic loading site must be covered by a keep rule. It emits module files only and takes no facade profiles. See [dynamic loading](DYNAMIC_LOADING.md).
+
 ## Strict
 
 ```lua
@@ -58,7 +62,7 @@ Errors are structured Lua values with `code`, `severity`, `path`, `line`, `colum
 | --- | --- |
 | QV001 | Invalid contract declaration |
 | QV101 | Unsupported syntax for analysis |
-| QV102 | Unanalyzable module loading |
+| QV102 | Unanalyzable or uncovered dynamic module loading |
 | QV103 | Missing source dependency |
 | QV104 | Unproven export stability or consumer access |
 | QV105 | Unproven initializer effects |
@@ -67,6 +71,7 @@ Errors are structured Lua values with `code`, `severity`, `path`, `line`, `colum
 | QV108 | Strict build requested assumed runtime globals |
 | QV110 | Program requires ordinary module-file emission |
 | QV111 | Reflective runtime access prevents local mangling |
+| QV112 | Keep rule matched no module, or covered no site (warning) |
 | QV201–QV202 | Preservation / withheld optimization notes |
 | QV203 | Missing complete inventory for dynamic preservation |
 | QV900 | Unexpected compiler or adapter stage failure |
@@ -105,7 +110,7 @@ Builds default to `none`. `minify=true` remains shorthand for `safe`; `false` me
 
 Conservative mode and preserved runtime boundaries withhold `safe`, `compact`, and `mangle`, recording requested and applied levels separately. An explicit `compact` request in a Strict artifact changes debugging line positions, not its semantic proof policy. Safe and compact preserve all token spellings; mangle changes only proven local identifier tokens. Every level preserves literal bytes and public identifiers. `none` disables only minification; facade selection and other enabled compiler passes can still change source formatting.
 
-Known reflective access (`debug`, `package`, `_G`, environment inspection, dynamic loaders, and direct reflective-module imports) is rejected by mangle with `QV111`. Local variables merely named `debug` or `require` remain ordinary lexical bindings. Mangling is not a sandbox: programs that observe local names through externally supplied reflection callbacks must use another level. Names in debug metadata and error messages can change; source maps and reverse-name maps are not emitted yet.
+Known reflective access (`debug`, `package`, `_G`, environment inspection, dynamic loaders, and direct reflective-module imports) is rejected by mangle with `QV111`. Local variables merely named `debug` or `require` remain ordinary lexical bindings. Mangling is not a sandbox: programs that observe local names through externally supplied reflection callbacks must use another level. Names in debug metadata and error messages can change; reverse-name maps are not emitted. Line maps (`maps=true`) map positions back to original files and lines; see [line maps](LINE_MAPS.md).
 
 Standalone `minifier.minify(source)` retains its historical `compact` default. Prefer explicit `{level='safe'}` or `{level='compact'}` for new code. Legacy `{preserve_lines=true}` and `{preserve_lines=false}` remain supported by the standalone API; they cannot be combined with named levels. Strict build line preservation applies to the minifier's input, not to original locations across facade selection or bundling. No minifier promises to preserve reflective source text or debug columns.
 

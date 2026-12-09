@@ -47,8 +47,10 @@ function M.optimize(ctx,inputs,options)
   if ctx then ctx._quaver_result=result end
   result.report.selected_files=selected
   local out=graph.AssetSet.new()
+  local bundle_bytes
   if options.format=='bundle' then
-    out:add(graph.Asset.new({kind='generated',generated=true,virtual_path=options.name or 'app.lua',content=bundle(result),metadata={quaver=result.report}}))
+    local source=bundle(result);bundle_bytes=#source
+    out:add(graph.Asset.new({kind='generated',generated=true,virtual_path=options.name or 'app.lua',content=source,metadata={quaver=result.report}}))
   else
     assert(options.format==nil or options.format=='files','format must be files or bundle')
     for _,id in ipairs(result.report.retained) do
@@ -65,12 +67,15 @@ function M.optimize(ctx,inputs,options)
   lines[#lines+1]='mode: '..result.report.mode
   lines[#lines+1]='minification: '..result.report.minification.applied..' (requested '..result.report.minification.requested..')'
   for _,note in ipairs(result.report.diagnostics) do lines[#lines+1]=tostring(note) end
-  for _,id in ipairs(result.report.retained) do
-    lines[#lines+1]='keep '..id
-    if selected and selected[id] then lines[#lines+1]='select '..id..' <- '..selected[id] end
+  local map_path
+  if options.maps then
+    local maps=require('quaver.maps')
+    local data=options.format=='bundle' and maps.bundle(result,options.name or 'app.lua') or maps.files(result)
+    map_path='quaver-map.lua'
+    out:add(graph.Asset.new({kind='generated',generated=true,virtual_path=map_path,content=maps.render(data)}))
   end
-  for _,id in ipairs(result.report.removed) do lines[#lines+1]='drop '..id end
-  out:add(graph.Asset.new({kind='generated',generated=true,virtual_path='quaver-report.txt',content=table.concat(lines,'\n')..'\n'}))
+  local text=require('quaver.report').text(result,{lines=lines,selected=selected,bundle_bytes=bundle_bytes,map=map_path})
+  out:add(graph.Asset.new({kind='generated',generated=true,virtual_path='quaver-report.txt',content=text}))
   return out
 end
 function M.compose(ctx,inputs,options)

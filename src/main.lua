@@ -4,8 +4,29 @@ local build=require('quaver.build').build
 local bundle=require('quaver.bundle').bundle
 local version=require('quaver.version')
 if arg[1]=='--version' then print(version);return end
+local usage='Usage: quaver build config.lua output-path\n       quaver map [--base DIR] [--root DIR] line-map.lua [trace-file]   (reads stdin without trace-file)\n'
+if arg[1]=='map' then
+ -- Rewrite positions in a traceback or log text to original files and lines.
+ local options,positional={},{}
+ local index=2
+ while arg[index] do
+  local value=arg[index]
+  if value=='--base' or value=='--root' then
+   if not arg[index+1] then io.stderr:write(usage);os.exit(2) end
+   options[value:sub(3)]=arg[index+1];index=index+2
+  else positional[#positional+1]=value;index=index+1 end
+ end
+ if not positional[1] or positional[3] then io.stderr:write(usage);os.exit(2) end
+ local linemap=require('quaver.linemap')
+ local ok,map=pcall(linemap.read,positional[1])
+ if not ok then io.stderr:write('quaver map: ',tostring(map),'\n');os.exit(1) end
+ local text
+ if positional[2] then local f=assert(io.open(positional[2],'rb'));text=f:read('*a');f:close() else text=io.read('*a') end
+ io.write((linemap.rewrite(map,text,options)))
+ return
+end
 if arg[1]~='build' or not arg[2] or not arg[3] or arg[4] then
-  io.stderr:write('Usage: quaver build config.lua output-path\n');os.exit(2)
+  io.stderr:write(usage);os.exit(2)
 end
 local function write_files(directory,files)
  local function quote(value)return "'"..value:gsub("'", "'\"'\"'").."'" end
@@ -66,6 +87,31 @@ config.load=function(id)
     if f then config.paths[id]=root..'/'..relative..suffix;local source=f:read('*a');f:close();return source end
   end end
 end
+-- Keep globs and the closure mode need the inventory: enumerate the roots.
+if config.inventory or config.mode=='closure' or (config.keep and next(config.keep)) then
+ local function quote(value)return "'"..value:gsub("'", "'\"'\"'").."'" end
+ config.modules=config.modules or {}
+ for _,root in ipairs(roots) do
+  local files={}
+  local handle=assert(io.popen('find '..quote(root)..' -type f -name "*.lua" 2>/dev/null'))
+  for path in handle:lines() do
+   local relative=path:sub(#root+2)
+   if context or not relative:match('[^/]*@[^/]*$') then
+    local f=assert(io.open(path,'rb'));files[relative]=f:read('*a');f:close()
+   end
+  end
+  handle:close()
+  local modules,selected
+  if context then modules,selected=flavors.select(files,context)
+  else
+   modules,selected={},{}
+   for relative,source in pairs(files) do local id=relative:gsub('%.lua$',''):gsub('/','.');modules[id]=source;selected[id]=relative end
+  end
+  for id,source in pairs(modules) do
+   if config.modules[id]==nil then config.modules[id]=source;config.paths[id]=config.paths[id] or root..'/'..selected[id] end
+  end
+ end
+end
 local result=build(config)
 last_result=result
 if context then print('Target: '..context.target.id..' (runtime '..(context.runtime_known and 'known' or 'unknown')..')') end
@@ -83,6 +129,22 @@ else
  write_files(arg[3],files)
 end
 if config.trace then write_path(config.format=='bundle' and arg[3]..'.trace.lua' or arg[3]..'/quaver-trace.lua','return '..require('quaver.report').encode(result.trace)..'\n') end
+local map_path
+if config.maps then
+ local maps=require('quaver.maps')
+ local data=config.format=='bundle' and maps.bundle(result,arg[3]:match('([^/]+)$')) or maps.files(result)
+ map_path=config.format=='bundle' and arg[3]..'.map.lua' or arg[3]..'/quaver-map.lua'
+ write_path(map_path,maps.render(data))
+end
+if config.report then
+ local report=require('quaver.report')
+ local header={'Quaver '..version,'entry: '..result.entry,'mode: '..result.report.mode,
+  'minification: '..result.report.minification.applied..' (requested '..result.report.minification.requested..')'}
+ for _,note in ipairs(result.report.diagnostics) do header[#header+1]=tostring(note) end
+ local base=config.format=='bundle' and arg[3]..'.' or arg[3]..'/quaver-'
+ write_path(base..'report.txt',report.text(result,{lines=header,bundle_bytes=config.format=='bundle' and #bytes or nil,map=map_path}))
+ write_path(base..'contract.lua',report.render(result,config,config.modules))
+end
 for _,note in ipairs(result.report.diagnostics) do io.stderr:write(tostring(note),'\n') end
 print(string.format('Quaver: %d modules, %d reachable source bytes → %d module bytes (%d bundle bytes)',
   #result.report.retained,result.report.reachable_input_bytes,result.report.output_bytes,#bytes))

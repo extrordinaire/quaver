@@ -129,7 +129,9 @@ function M.specialize(source,context,options)
  end
  local report={folded_fields=0,removed_branches=0}
  local render
- render=function(start,finish,root)
+ -- Rendering writes through a provenance builder: verbatim spans keep their
+ -- source lines, so flavor builds still map back to the original file.
+ render=function(start,finish,root,b)
   local edits={}
   walk(root,function(n)
    if n.start and n.finish and n.start>=start and n.finish<=finish then
@@ -144,34 +146,37 @@ function M.specialize(source,context,options)
       else kept[#kept+1]=clause end
      end
      if modified then
-      local replacement
-      if #kept==0 then replacement='do\n'..(other and render(other.start,other.finish,other) or '')..'\nend'
+      local write
+      if #kept==0 then write=function(b)b:emit('do\n');if other then render(other.start,other.finish,other,b) end;b:emit('\nend')end
       else
-       local pieces={}
-       for index,clause in ipairs(kept) do
-        pieces[#pieces+1]=(index==1 and 'if ' or 'elseif ')..render(clause.condition.start,clause.condition.finish,clause.condition)..' then\n'
-          ..render(clause.body.start,clause.body.finish,clause.body)
+       write=function(b)
+        for index,clause in ipairs(kept) do
+         b:emit(index==1 and 'if ' or 'elseif ');render(clause.condition.start,clause.condition.finish,clause.condition,b);b:emit(' then\n')
+         render(clause.body.start,clause.body.finish,clause.body,b);b:emit('\n')
+        end
+        if other then b:emit('else\n');render(other.start,other.finish,other,b);b:emit('\n') end
+        b:emit('end')
        end
-       if other then pieces[#pieces+1]='else\n'..render(other.start,other.finish,other) end
-       pieces[#pieces+1]='end';replacement=table.concat(pieces,'\n')
       end
-      edits[#edits+1]={start=n.start,finish=n.finish,text=replacement}
+      edits[#edits+1]={start=n.start,finish=n.finish,write=write}
       report.removed_branches=report.removed_branches+1;return false
      end
     elseif n.kind=='Member' or n.kind=='Index' or (globals and n.kind=='Identifier') then
      local known,value=evaluate(n);local text=known and quote(value)
-     if text then edits[#edits+1]={start=n.start,finish=n.finish,text=text};report.folded_fields=report.folded_fields+1;return false end
+     if text then edits[#edits+1]={start=n.start,finish=n.finish,write=function(b)b:emit(text)end};report.folded_fields=report.folded_fields+1;return false end
     end
    end
   end)
   table.sort(edits,function(a,b)return a.start<b.start end)
-  local out,cursor={},start
+  local cursor=start
   for _,edit in ipairs(edits) do
-   assert(edit.start>=cursor,'overlapping AST edits');out[#out+1]=source:sub(cursor,edit.start-1);out[#out+1]=edit.text;cursor=edit.finish+1
+   assert(edit.start>=cursor,'overlapping AST edits');b:copy(cursor,edit.start-1);edit.write(b);cursor=edit.finish+1
   end
-  out[#out+1]=source:sub(cursor,finish);return table.concat(out)
+  b:copy(cursor,finish)
  end
- local output=render(1,#source,tree)
- return output,report
+ local builder=require('quaver.provenance').builder(source)
+ render(1,#source,tree,builder)
+ local output,lines=builder:finish()
+ return output,report,lines
 end
 return M
