@@ -1,5 +1,3 @@
--- Test the actual canonical module from the unpushed Moonstone branch.
-package.path='../moonstone/src/core/assets/lua/?.lua;'..package.path
 local variants=require('moonstone.variants')
 local flavors=require('quaver.flavors')
 local specialize=require('quaver.specialize').specialize
@@ -92,6 +90,18 @@ test('direct moonstone facade binding and safe closure reads are supported',func
  local source=[[local t=require('moonstone').target
 return function() if t.family=='lua' then return t.level else return 0 end end]]
  local output,report=specialize(source,context(host.id));assert(report.removed_branches==1);assert(execute(output,host)()==54)
+end)
+test('generated Moonstone operation modules stay external on flavor builds',function()
+ for _,name in ipairs({'operations','lock','store','registry','artifact','transport'}) do
+  local id='moonstone.'..name
+  local result=build({entry='app',modules={app="return require('"..id.."')"},target_context=context(host.id)})
+  local previous=package.loaded[id]
+  local marker={}
+  package.loaded[id]=marker
+  local output=execute(require('quaver.bundle').bundle(result),host)
+  package.loaded[id]=previous
+  assert(output==marker,id)
+ end
 end)
 test('foreign syntax is rejected even in a constant false branch',function()
  local cross=context('lua51-x86_64-linux')

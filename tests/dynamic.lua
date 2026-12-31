@@ -285,10 +285,12 @@ test('the CLI builds the fixture, runs it, and maps its crash back to the source
  local reported=read(out..'/quaver-report.txt')
  assert(reported:find('drop app.unused',1,true) and reported:find('line map: '..out..'/quaver-map.lua',1,true))
  assert(read(out..'/quaver-map.lua'):find('quaver-line-map',1,true) and read(out..'/quaver-contract.lua'):find('dynamic_sites',1,true))
- local original=sh('cd /tmp && '..interpreter..' '..os.getenv('PWD')..'/'..root..'/main.lua add x')
+ local kind=require('moonstone.target').family=='luajit' and 'luajit' or 'portable'
+ -- Use the same variant selection for unbundled source and generated output.
+ local original=sh('cd /tmp && '..interpreter..[[ -e 'require("moonstone.variants").install()' ]]..os.getenv('PWD')..'/'..root..'/main.lua add x')
  local minified=sh('cd /tmp && '..interpreter..' '..out..'/main.lua add x')
- assert(minified==original and minified:find('added x via portable\nplugin: add\nexit 0',1,true),minified)
- assert(sh('cd /tmp && '..interpreter..' '..out..'/main.lua list'):find('list "portable"',1,true))
+ assert(minified==original and minified:find('added x via '..kind..'\nplugin: add\nexit 0',1,true),minified)
+ assert(sh('cd /tmp && '..interpreter..' '..out..'/main.lua list'):find('list "'..kind..'"',1,true))
  local crash=sh('cd /tmp && '..interpreter..' '..out..'/main.lua add --crash')
  assert(crash:find('add_cmd.lua:6:',1,true),crash)
  local trace=out..'.trace.txt';local f=assert(io.open(trace,'wb'));f:write(crash);f:close()

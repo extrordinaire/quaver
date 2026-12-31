@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: moonstone-sh/moonstone
-          ref: ab59713d6a5a014b4f5b84ec7ab07d9e0a44044d
+          ref: ${{ vars.MOONSTONE_REF || '48954970a06efa744d43a8526e16a0b44261af10' }}
           path: .ci/moonstone
       - uses: actions/checkout@v4
         with:
@@ -49,10 +49,12 @@ jobs:
           echo "$GITHUB_WORKSPACE/.ci/moonstone/zig-out/bin" >> "$GITHUB_PATH"
       - name: Synchronize Quaver
         working-directory: .ci/quaver
-        run: moon sync
+        run: moon set "${{ matrix.interpreter }}"
       - name: Run the full test suite
         working-directory: .ci/quaver
-        run: moon run test --interpreter "${{ matrix.interpreter }}"
+        run: |
+          moon exec -- lua -e 'assert((jit ~= nil) == ("${{ matrix.interpreter }}" == "luajit@2.1"))'
+          moon run tests/run.lua
 
   package:
     name: Verify Ballad artifacts
@@ -64,7 +66,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: moonstone-sh/moonstone
-          ref: ab59713d6a5a014b4f5b84ec7ab07d9e0a44044d
+          ref: ${{ vars.MOONSTONE_REF || '48954970a06efa744d43a8526e16a0b44261af10' }}
           path: .ci/moonstone
       - uses: actions/checkout@v4
         with:

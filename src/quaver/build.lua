@@ -25,7 +25,11 @@ function M.build(options)
   if context and can_transform then
     assert(not(options.modules and (options.modules.moonstone or options.modules['moonstone.target'] or options.modules['moonstone.project'])),
       'flavor builds must use runtime Moonstone metadata, not bundle host data modules')
-    build.externals={moonstone=true,['moonstone.target']=true,['moonstone.project']=true,['moonstone.variants']=true}
+    -- These bindings dispatch to the receiving project's Moonstone installation.
+    build.externals={moonstone=true}
+    for _,name in ipairs({'target','project','variants','operations','lock','store','registry','artifact','transport'}) do
+      build.externals['moonstone.'..name]=true
+    end
     for id,enabled in pairs(options.externals or {}) do build.externals[id]=enabled end
     local original=options.modules or {};local transformed={};local reports={}
     local function transform(id,source)
