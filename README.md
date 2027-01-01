@@ -110,9 +110,9 @@ example and release package:
 ```sh
 moon sync
 moon run tests/run.lua
-moon set luajit@2.1
+moon use luajit@2.1
 moon run tests/run.lua
-moon set lua@5.4
+moon use lua@5.4
 moon exec -- ballad play examples/valua.partiture.lua
 moon exec -- ballad play partiture.lua
 moon exec -- sh scripts/e2e-modman.sh   # needs ../modman with its Moonstone environment

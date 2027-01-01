@@ -24,10 +24,10 @@ priority = 0
 
 [[dependencies]]
 name = "moonstone/ballad"
-constraint = "^0.4.5"
+constraint = "^0.6.0"
 role = "tool"
 
 [[dependencies]]
 name = "moonstone/ballad"
-constraint = "^0.4.5"
+constraint = "^0.6.0"
 role = "dev"
