@@ -1,9 +1,4 @@
-# Handoff: flavor specialization for Quaver
-
-From the Moonstone side (branch `feat/lua-flavors`, commit `ab59713` in
-`../moonstone`). Authoritative spec: `../moonstone/docs/PROJECT_ENVIRONMENT.md`,
-section "Flavors: one package for several Luas". This note is what Quaver needs
-from it. Nothing in `quaver/` was changed.
+# Flavor specialization for Quaver
 
 ## What Moonstone now provides
 
@@ -11,7 +6,7 @@ from it. Nothing in `quaver/` was changed.
   Id format: `lua54-aarch64-macos`, `luajit-x86_64-linux`. Not the C ABI.
 - **`MOONSTONE_TARGET`**: exported by `moon exec` / `moon run` from
   `.moonstone/env/env.toml` `[target]`, **unless the caller already set it**.
-  `MOONSTONE_TARGET=lua51-x86_64-linux moon run build` = build for 5.1.
+  `MOONSTONE_TARGET=lua51-x86_64-linux moon run src/main.lua build examples/valua.config.lua valua.bundle.lua` = build for 5.1.
 - **`require("moonstone.target")`**: constant table
   `{ id, family, level (51..55; luajit/luau = 51), os, arch, runtime = { name, version, abi } }`.
 - **`require("moonstone.project")`**: constant table
@@ -55,11 +50,6 @@ from it. Nothing in `quaver/` was changed.
    belongs in variant files, not dead branches. Quaver's parser only ever
    needs the target flavor's grammar for the files it selected.
 
-## Open on the Moonstone side (not blocking)
-
-- `--moon:build <expr>` header pragma for conditions tags can't express.
-- `moon test --flavors ...` matrix; recording flavor in `moonstone.lock`.
-
 ## Quaver implementation status
 
 Implemented in `quaver.flavors`, `quaver.ast`, and `quaver.specialize`:
@@ -78,7 +68,8 @@ Implemented in `quaver.flavors`, `quaver.ast`, and `quaver.specialize`:
   Calls and arithmetic are not evaluated by the optimizer. Integer literals are
   folded only within the exact shared numeric range.
 - Host runtime data is never bundled as the cross target. Generated Moonstone
-  metadata modules remain runtime externals. Cross-target runtime field reads
+  metadata and operation modules remain runtime externals. Calls to the lock,
+  store, registry and artifact modules use the receiving environment. Cross-target runtime field reads
   stay intact.
 - `_VERSION` and `jit` folding requires `assume_runtime_globals=true`, an explicit
   assertion that runtime globals retain their standard identity. Local shadowing
@@ -91,8 +82,6 @@ file with those extensions fails explicitly. They are not stripped or parsed as
 another flavor. General binding resolution and mutation/effect inference remain
 conservative rather than attempting to prove arbitrary calls safe.
 
-`tests/flavors.lua` imports the canonical module from the adjacent Moonstone
-branch and tests the handoff contract. `examples/flavors.partiture.lua` demonstrates
-selection and specialization together using that source module until Moonstone
-releases the generated-module support. The existing Moonstone shared variant
-suite is also run unchanged. Quaver does not modify or push the Moonstone branch.
+`tests/flavors.lua` uses the canonical module installed by `moon sync`.
+Run `moon exec -- ballad play examples/flavors.partiture.lua` to exercise
+file selection and specialization in the same pipeline.

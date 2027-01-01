@@ -1,2 +1,2 @@
 local name <const> = 'lua54'
-return name
+return function() return name end

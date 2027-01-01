@@ -1,1 +1,1 @@
-return 'luajit'
+return function() return 'luajit' end

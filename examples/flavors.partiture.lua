@@ -1,6 +1,4 @@
--- Workspace demonstration before Moonstone's flavor branch is released.
--- A flavor-capable `moon sync` supplies this canonical module automatically.
-package.path='src/?.lua;src/?/init.lua;../moonstone/src/core/assets/lua/?.lua;'..package.path
+package.path='src/?.lua;src/?/init.lua;'..package.path
 local ballad=require('ballad')
 return ballad.partiture(function(p)
   local quaver=p:use(require('quaver.ballad'))

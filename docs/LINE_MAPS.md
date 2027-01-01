@@ -53,7 +53,7 @@ without a JSON parser:
 
 ```lua
 return {
- ["compiler_version"]="0.2.0",
+ ["compiler_version"]="0.3.0",
  ["entry"]="main",
  ["files"]={
   ["modman/log.lua"]={

@@ -1,1 +1,1 @@
-return 'base'
+return function() return 'base' end
